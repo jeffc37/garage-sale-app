@@ -57,7 +57,8 @@
   .lookup-card .item-title{font-weight:700;font-size:16px;margin-bottom:2px;}
   .lookup-card .item-sub{color:#5C5238;font-size:13px;}
 
-  .msg{border-radius:10px;padding:12px 14px;margin-bottom:14px;font-size:14px;display:none;}
+  .msg{border-radius:10px;padding:12px 14px;margin-bottom:14px;font-size:14px;display:none;
+    white-space:pre-line;}
   .msg.show{display:block;}
   .msg.ok{background:#E4EEE4;color:var(--ok);border:1px solid #B9D3BA;}
   .msg.err{background:#F5DEDA;color:var(--err);border:1px solid #E3B4AC;}
@@ -10384,7 +10385,8 @@ function showMsg(id, text, isErr){
   const el = document.getElementById(id);
   el.textContent = text;
   el.className = 'msg show ' + (isErr ? 'err' : 'ok');
-  setTimeout(()=>{ el.classList.remove('show'); }, 4000);
+  const hideAfter = isErr ? 9000 : 4000; // give errors more time to actually be read
+  setTimeout(()=>{ el.classList.remove('show'); }, hideAfter);
 }
 
 // ---- QR SCANNER ----
@@ -10693,33 +10695,60 @@ function submitCheckout(){
   if(cart.length === 0){ showMsg('co-msg', 'Add at least one item to the sale first.', true); return; }
   if(!selectedPay){ showMsg('co-msg', 'Select a payment method.', true); return; }
 
-  const payload = {
-    items: cart.map(function(c){
-      return { itemNumber: c.itemNumber, quantity: c.quantity, salePrice: c.salePrice };
-    }),
-    payment: selectedPay,
-    paymentRef: document.getElementById('co-ref').value.trim()
-  };
+  btn.disabled = true; btn.innerHTML = '<span class="spin"></span>Checking stock…';
 
-  btn.disabled = true; btn.innerHTML = '<span class="spin"></span>Recording…';
-  callApi('checkoutMultiple', payload)
-    .then(function(res){
-      btn.disabled = false; btn.textContent = 'Record Sale';
-      showMsg('co-msg', 'Sale recorded: ' + res.count + ' item(s) — $' + Number(res.total).toFixed(2), false);
-      cart = [];
-      renderCart();
-      document.getElementById('co-ref').value = '';
-      document.getElementById('co-tendered').value = '';
-      document.getElementById('tendered-section').style.display = 'none';
-      document.getElementById('change-row').style.display = 'none';
-      document.querySelectorAll('.pay-btn').forEach(b=>b.classList.remove('selected'));
-      selectedPay = null;
-      document.getElementById('co-itemnum').focus();
-    })
-    .catch(function(err){
-      btn.disabled = false; btn.textContent = 'Record Sale';
-      showMsg('co-msg', err.message || String(err), true);
+  // Re-check every item's current stock right before finalizing — catches
+  // the case where someone else sold it from another phone in the meantime.
+  Promise.all(cart.map(function(c){
+    return callApi('lookupItem', { itemNumber: c.itemNumber });
+  }))
+  .then(function(freshItems){
+    const problems = [];
+    freshItems.forEach(function(fresh, i){
+      if(Number(fresh.remaining) < cart[i].quantity){
+        problems.push('⚠️ #' + fresh.itemNumber + ' — ' + fresh.description +
+          ' — only ' + fresh.remaining + ' left (you have ' + cart[i].quantity + ' in this sale).');
+      }
     });
+
+    if(problems.length > 0){
+      btn.disabled = false; btn.textContent = 'Record Sale';
+      showMsg('co-msg', 'SOLD OUT / not enough stock — fix before recording:\n' + problems.join('\n'), true);
+      return;
+    }
+
+    btn.innerHTML = '<span class="spin"></span>Recording…';
+    const payload = {
+      items: cart.map(function(c){
+        return { itemNumber: c.itemNumber, quantity: c.quantity, salePrice: c.salePrice };
+      }),
+      payment: selectedPay,
+      paymentRef: document.getElementById('co-ref').value.trim()
+    };
+
+    callApi('checkoutMultiple', payload)
+      .then(function(res){
+        btn.disabled = false; btn.textContent = 'Record Sale';
+        showMsg('co-msg', 'Sale recorded: ' + res.count + ' item(s) — $' + Number(res.total).toFixed(2), false);
+        cart = [];
+        renderCart();
+        document.getElementById('co-ref').value = '';
+        document.getElementById('co-tendered').value = '';
+        document.getElementById('tendered-section').style.display = 'none';
+        document.getElementById('change-row').style.display = 'none';
+        document.querySelectorAll('.pay-btn').forEach(b=>b.classList.remove('selected'));
+        selectedPay = null;
+        document.getElementById('co-itemnum').focus();
+      })
+      .catch(function(err){
+        btn.disabled = false; btn.textContent = 'Record Sale';
+        showMsg('co-msg', err.message || String(err), true);
+      });
+  })
+  .catch(function(err){
+    btn.disabled = false; btn.textContent = 'Record Sale';
+    showMsg('co-msg', 'Could not verify stock: ' + (err.message || String(err)), true);
+  });
 }
 
 // ---- UPDATE PRICE ----
