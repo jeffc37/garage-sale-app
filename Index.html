@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<style>
+  :root{
+    --paper:#F6EFDC;
+    --tag:#E8DCB8;
+    --ink:#2E2A22;
+    --kraft:#C77B3E;
+    --kraft-dark:#A8622E;
+    --ok:#4F7A5C;
+    --err:#B4483B;
+    --line:#D8CBA0;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;background:var(--paper);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+    -webkit-tap-highlight-color:transparent;}
+  body{padding-bottom:88px;}
+
+  header{padding:22px 20px 14px;text-align:center;}
+  header .tag-icon{display:inline-block;width:26px;height:26px;background:var(--kraft);
+    border-radius:3px 3px 3px 0;transform:rotate(-8deg);position:relative;margin-bottom:6px;}
+  header .tag-icon::after{content:'';position:absolute;top:6px;left:6px;width:6px;height:6px;
+    border-radius:50%;background:var(--paper);}
+  h1{font-size:22px;margin:2px 0 2px;letter-spacing:.3px;}
+  header p{margin:0;font-size:13px;color:#7A6F52;}
+
+  .screen{display:none;padding:4px 18px 20px;max-width:480px;margin:0 auto;}
+  .screen.active{display:block;}
+
+  .field{margin-bottom:16px;}
+  label{display:block;font-size:13px;font-weight:600;color:#5C5238;margin-bottom:6px;
+    text-transform:uppercase;letter-spacing:.5px;}
+  input[type=text],input[type=number],select{
+    width:100%;padding:14px 14px;font-size:17px;border:2px solid var(--line);
+    border-radius:10px;background:#FFFDF7;color:var(--ink);}
+  input:focus,select:focus{outline:none;border-color:var(--kraft);}
+  select{appearance:none;-webkit-appearance:none;background-image:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='18' height='18'><path d='M4 7l5 5 5-5' stroke='%23A8622E' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>");
+    background-repeat:no-repeat;background-position:right 12px center;}
+
+  .pay-row{display:flex;gap:8px;}
+  .pay-btn{flex:1;padding:14px 6px;border:2px solid var(--line);border-radius:10px;
+    background:#FFFDF7;font-size:15px;font-weight:600;color:#5C5238;text-align:center;}
+  .pay-btn.selected{background:var(--kraft);border-color:var(--kraft-dark);color:#fff;}
+
+  .primary-btn{width:100%;padding:16px;font-size:17px;font-weight:700;color:#fff;
+    background:var(--kraft);border:none;border-radius:12px;margin-top:6px;}
+  .primary-btn:active{background:var(--kraft-dark);}
+  .primary-btn:disabled{background:#CBBF9C;}
+
+  .lookup-card{background:var(--tag);border:1px dashed var(--kraft-dark);border-radius:10px;
+    padding:12px 14px;margin-bottom:16px;font-size:15px;display:none;}
+  .lookup-card.show{display:block;}
+  .lookup-card .item-title{font-weight:700;font-size:16px;margin-bottom:2px;}
+  .lookup-card .item-sub{color:#5C5238;font-size:13px;}
+
+  .msg{border-radius:10px;padding:12px 14px;margin-bottom:14px;font-size:14px;display:none;}
+  .msg.show{display:block;}
+  .msg.ok{background:#E4EEE4;color:var(--ok);border:1px solid #B9D3BA;}
+  .msg.err{background:#F5DEDA;color:var(--err);border:1px solid #E3B4AC;}
+
+  nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#FFFDF7;
+    border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom));}
+  nav button{flex:1;background:none;border:none;padding:10px 4px 6px;font-size:12px;
+    font-weight:600;color:#9A8F70;}
+  nav button .dot{display:block;width:8px;height:8px;border-radius:50%;background:transparent;
+    margin:0 auto 5px;}
+  nav button.active{color:var(--kraft-dark);}
+  nav button.active .dot{background:var(--kraft);}
+
+  .spin{display:inline-block;width:15px;height:15px;border:2px solid #fff;
+    border-top-color:transparent;border-radius:50%;animation:sp .7s linear infinite;
+    vertical-align:middle;margin-right:6px;}
+  @keyframes sp{to{transform:rotate(360deg);}}
+
+  .scan-btn{white-space:nowrap;padding:0 16px;border:2px solid var(--kraft);border-radius:10px;
+    background:#FFFDF7;color:var(--kraft-dark);font-size:15px;font-weight:700;}
+  .scan-btn:active{background:var(--tag);}
+
+  #scan-overlay{position:fixed;inset:0;background:rgba(20,17,10,.92);z-index:999;
+    display:none;flex-direction:column;align-items:center;justify-content:center;}
+  #scan-overlay.show{display:flex;}
+  #scan-video{width:min(92vw,420px);border-radius:14px;border:3px solid var(--kraft);
+    background:#000;}
+  #scan-canvas{display:none;}
+  .scan-frame{position:relative;width:min(92vw,420px);}
+  .scan-hint{color:#F6EFDC;font-size:14px;margin-top:16px;text-align:center;max-width:320px;}
+  .scan-close{margin-top:18px;padding:12px 28px;border-radius:10px;border:2px solid #F6EFDC;
+    background:none;color:#F6EFDC;font-size:15px;font-weight:700;}
+  .scan-reticle{position:absolute;inset:14%;border:3px solid rgba(246,239,220,.85);
+    border-radius:16px;pointer-events:none;}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="tag-icon"></div>
+  <h1>Garage Sale</h1>
+  <p id="subtitle">Add inventory, check out, update prices</p>
+</header>
+
+<!-- ADD ITEM -->
+<section class="screen active" id="screen-add">
+  <div class="msg" id="add-msg"></div>
+  <div class="field">
+    <label for="add-seller">Seller</label>
+    <select id="add-seller"></select>
+  </div>
+  <div class="field">
+    <label for="add-desc">Description</label>
+    <input type="text" id="add-desc" placeholder="e.g. Cordless drill">
+  </div>
+  <div class="field">
+    <label for="add-price">Asking Price</label>
+    <input type="number" id="add-price" inputmode="decimal" placeholder="0.00">
+  </div>
+  <div class="field">
+    <label for="add-qty">Quantity</label>
+    <input type="number" id="add-qty" inputmode="numeric" value="1">
+  </div>
+  <div class="field">
+    <label for="add-notes">Notes (optional)</label>
+    <input type="text" id="add-notes" placeholder="Condition, bundle price, etc.">
+  </div>
+  <button class="primary-btn" id="add-submit" onclick="submitAdd()">Add to Inventory</button>
+</section>
+
+<!-- CHECKOUT -->
+<section class="screen" id="screen-checkout">
+  <div class="msg" id="co-msg"></div>
+  <div class="field">
+    <label for="co-itemnum">Item #</label>
+    <div style="display:flex;gap:8px;">
+      <input type="number" id="co-itemnum" inputmode="numeric" placeholder="Type item #"
+        onblur="doLookup()" style="flex:1;">
+      <button type="button" class="scan-btn" onclick="openScanner('co-itemnum')">📷 Scan</button>
+    </div>
+  </div>
+  <div class="lookup-card" id="co-card">
+    <div class="item-title" id="co-desc"></div>
+    <div class="item-sub" id="co-sub"></div>
+  </div>
+  <div class="field">
+    <label for="co-qty">Quantity Sold</label>
+    <input type="number" id="co-qty" inputmode="numeric" value="1">
+  </div>
+  <div class="field">
+    <label for="co-price">Sale Price (leave blank for list price)</label>
+    <input type="number" id="co-price" inputmode="decimal" placeholder="Negotiated total, if any">
+  </div>
+  <div class="field">
+    <label>Payment</label>
+    <div class="pay-row">
+      <div class="pay-btn" data-val="Cash" onclick="selectPay(this)">Cash</div>
+      <div class="pay-btn" data-val="Venmo" onclick="selectPay(this)">Venmo</div>
+      <div class="pay-btn" data-val="PayPal" onclick="selectPay(this)">PayPal</div>
+    </div>
+  </div>
+  <div class="field">
+    <label for="co-ref">Payment Ref (optional)</label>
+    <input type="text" id="co-ref" placeholder="Last 4 of Venmo, etc.">
+  </div>
+  <button class="primary-btn" id="co-submit" onclick="submitCheckout()">Record Sale</button>
+</section>
+
+<!-- UPDATE PRICE -->
+<section class="screen" id="screen-price">
+  <div class="msg" id="price-msg"></div>
+  <div class="field">
+    <label for="price-itemnum">Item #</label>
+    <div style="display:flex;gap:8px;">
+      <input type="number" id="price-itemnum" inputmode="numeric" placeholder="Item #"
+        onblur="doPriceLookup()" style="flex:1;">
+      <button type="button" class="scan-btn" onclick="openScanner('price-itemnum')">📷 Scan</button>
+    </div>
+  </div>
+  <div class="lookup-card" id="price-card">
+    <div class="item-title" id="price-desc"></div>
+    <div class="item-sub" id="price-sub"></div>
+  </div>
+  <div class="field">
+    <label for="price-new">New Price</label>
+    <input type="number" id="price-new" inputmode="decimal" placeholder="0.00">
+  </div>
+  <button class="primary-btn" id="price-submit" onclick="submitPrice()">Update Price</button>
+</section>
+
+<nav>
+  <button class="active" id="nav-add" onclick="showScreen('add')">
+    <span class="dot"></span>Add Item</button>
+  <button id="nav-checkout" onclick="showScreen('checkout')">
+    <span class="dot"></span>Checkout</button>
+  <button id="nav-price" onclick="showScreen('price')">
+    <span class="dot"></span>Update Price</button>
+</nav>
+
+<div id="scan-overlay">
+  <div class="scan-frame">
+    <video id="scan-video" autoplay playsinline muted></video>
+    <div class="scan-reticle"></div>
+  </div>
+  <div class="scan-hint" id="scan-hint">Point the camera at the QR label on the item</div>
+  <button class="scan-close" onclick="closeScanner()">Cancel</button>
+  <canvas id="scan-canvas"></canvas>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.js"></script>
+<script>
+/**
+ * PASTE YOUR APPS SCRIPT WEB APP URL HERE before uploading to GitHub.
+ * You get this from: Apps Script editor > Deploy > Manage deployments >
+ * the "Web app" URL, ending in /exec.
+ */
+const API_URL = 'https://script.google.com/macros/s/AKfycbyk1wZMKTHTDrSZ1ZRYne8OEWVi8O1jbvWGzidAO8lrEOzAAVaSrNBarRBFeeDzgdA3/exec';
+
+async function callApi(action, payload){
+  const resp = await fetch(API_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // avoids CORS preflight
+    body: JSON.stringify({ action: action, payload: payload || {} })
+  });
+  const data = await resp.json();
+  if(data.error) throw new Error(data.error);
+  return data.result;
+}
+</script>
+
+<script>
+let selectedPay = null;
+
+function showScreen(name){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active'));
+  document.getElementById('screen-'+name).classList.add('active');
+  document.getElementById('nav-'+name).classList.add('active');
+  if(name==='add') document.getElementById('add-seller').focus();
+  if(name==='checkout') document.getElementById('co-itemnum').focus();
+  if(name==='price') document.getElementById('price-itemnum').focus();
+}
+
+function showMsg(id, text, isErr){
+  const el = document.getElementById(id);
+  el.textContent = text;
+  el.className = 'msg show ' + (isErr ? 'err' : 'ok');
+  setTimeout(()=>{ el.classList.remove('show'); }, 4000);
+}
+
+// ---- QR SCANNER ----
+let scanStream = null;
+let scanTargetField = null;
+let scanRAF = null;
+
+function openScanner(targetFieldId){
+  scanTargetField = targetFieldId;
+  const overlay = document.getElementById('scan-overlay');
+  const hint = document.getElementById('scan-hint');
+  overlay.classList.add('show');
+  hint.textContent = 'Point the camera at the QR label on the item';
+
+  navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
+    .then(function(stream){
+      scanStream = stream;
+      const video = document.getElementById('scan-video');
+      video.srcObject = stream;
+      video.setAttribute('playsinline', true);
+      video.play();
+      requestAnimationFrame(scanLoop);
+    })
+    .catch(function(err){
+      hint.textContent = 'Could not access camera (' + err.message + '). You can still type the item # instead.';
+    });
+}
+
+function scanLoop(){
+  const video = document.getElementById('scan-video');
+  const canvas = document.getElementById('scan-canvas');
+  if(!scanStream) return;
+
+  if(video.readyState === video.HAVE_ENOUGH_DATA){
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const code = jsQR(imageData.data, imageData.width, imageData.height);
+    if(code && code.data){
+      const digits = code.data.replace(/[^0-9]/g, '');
+      if(digits){
+        document.getElementById(scanTargetField).value = digits;
+        closeScanner();
+        if(scanTargetField === 'co-itemnum') doLookup();
+        if(scanTargetField === 'price-itemnum') doPriceLookup();
+        return;
+      }
+    }
+  }
+  scanRAF = requestAnimationFrame(scanLoop);
+}
+
+function closeScanner(){
+  document.getElementById('scan-overlay').classList.remove('show');
+  if(scanRAF) cancelAnimationFrame(scanRAF);
+  if(scanStream){
+    scanStream.getTracks().forEach(function(t){ t.stop(); });
+    scanStream = null;
+  }
+}
+
+// ---- populate sellers on load ----
+callApi('getSellers').then(function(sellers){
+  const sel = document.getElementById('add-seller');
+  sel.innerHTML = '';
+  sellers.forEach(function(s){
+    const opt = document.createElement('option');
+    opt.value = s; opt.textContent = s;
+    sel.appendChild(opt);
+  });
+}).catch(function(err){
+  showMsg('add-msg', 'Could not load sellers: ' + err.message, true);
+});
+
+// ---- ADD ITEM ----
+function submitAdd(){
+  const btn = document.getElementById('add-submit');
+  const payload = {
+    seller: document.getElementById('add-seller').value,
+    description: document.getElementById('add-desc').value.trim(),
+    price: document.getElementById('add-price').value,
+    quantity: document.getElementById('add-qty').value || 1,
+    notes: document.getElementById('add-notes').value.trim()
+  };
+  if(!payload.description || !payload.price){
+    showMsg('add-msg', 'Enter a description and price.', true);
+    return;
+  }
+  btn.disabled = true; btn.innerHTML = '<span class="spin"></span>Adding…';
+  callApi('addInventoryItem', payload)
+    .then(function(res){
+      btn.disabled = false; btn.textContent = 'Add to Inventory';
+      showMsg('add-msg', 'Added as item #' + res.itemNumber + '.', false);
+      document.getElementById('add-desc').value = '';
+      document.getElementById('add-price').value = '';
+      document.getElementById('add-qty').value = 1;
+      document.getElementById('add-notes').value = '';
+      document.getElementById('add-seller').focus();
+    })
+    .catch(function(err){
+      btn.disabled = false; btn.textContent = 'Add to Inventory';
+      showMsg('add-msg', err.message || String(err), true);
+    });
+}
+
+// ---- CHECKOUT ----
+function doLookup(){
+  const itemNum = document.getElementById('co-itemnum').value;
+  if(!itemNum) return;
+  callApi('lookupItem', { itemNumber: itemNum })
+    .then(function(item){
+      document.getElementById('co-card').classList.add('show');
+      document.getElementById('co-desc').textContent = item.description;
+      document.getElementById('co-sub').textContent =
+        item.seller + ' • List $' + Number(item.price).toFixed(2) + ' • ' + item.remaining + ' left';
+      document.getElementById('co-qty').focus();
+    })
+    .catch(function(err){
+      document.getElementById('co-card').classList.remove('show');
+      showMsg('co-msg', err.message || String(err), true);
+    });
+}
+
+function selectPay(el){
+  document.querySelectorAll('.pay-btn').forEach(b=>b.classList.remove('selected'));
+  el.classList.add('selected');
+  selectedPay = el.dataset.val;
+}
+
+function submitCheckout(){
+  const btn = document.getElementById('co-submit');
+  if(!selectedPay){ showMsg('co-msg', 'Select a payment method.', true); return; }
+  const payload = {
+    itemNumber: document.getElementById('co-itemnum').value,
+    quantity: document.getElementById('co-qty').value || 1,
+    salePrice: document.getElementById('co-price').value,
+    payment: selectedPay,
+    paymentRef: document.getElementById('co-ref').value.trim()
+  };
+  if(!payload.itemNumber){ showMsg('co-msg', 'Enter an item #.', true); return; }
+  btn.disabled = true; btn.innerHTML = '<span class="spin"></span>Recording…';
+  callApi('checkoutItem', payload)
+    .then(function(res){
+      btn.disabled = false; btn.textContent = 'Record Sale';
+      showMsg('co-msg', 'Sold: ' + res.description + ' — $' + Number(res.total).toFixed(2), false);
+      document.getElementById('co-itemnum').value = '';
+      document.getElementById('co-qty').value = 1;
+      document.getElementById('co-price').value = '';
+      document.getElementById('co-ref').value = '';
+      document.querySelectorAll('.pay-btn').forEach(b=>b.classList.remove('selected'));
+      selectedPay = null;
+      document.getElementById('co-card').classList.remove('show');
+      document.getElementById('co-itemnum').focus();
+    })
+    .catch(function(err){
+      btn.disabled = false; btn.textContent = 'Record Sale';
+      showMsg('co-msg', err.message || String(err), true);
+    });
+}
+
+// ---- UPDATE PRICE ----
+function doPriceLookup(){
+  const itemNum = document.getElementById('price-itemnum').value;
+  if(!itemNum) return;
+  callApi('lookupItem', { itemNumber: itemNum })
+    .then(function(item){
+      document.getElementById('price-card').classList.add('show');
+      document.getElementById('price-desc').textContent = item.description;
+      document.getElementById('price-sub').textContent =
+        item.seller + ' • Current price $' + Number(item.price).toFixed(2);
+      document.getElementById('price-new').value = item.price;
+      document.getElementById('price-new').focus();
+    })
+    .catch(function(err){
+      document.getElementById('price-card').classList.remove('show');
+      showMsg('price-msg', err.message || String(err), true);
+    });
+}
+
+function submitPrice(){
+  const btn = document.getElementById('price-submit');
+  const payload = {
+    itemNumber: document.getElementById('price-itemnum').value,
+    newPrice: document.getElementById('price-new').value
+  };
+  if(!payload.itemNumber || !payload.newPrice){
+    showMsg('price-msg', 'Enter an item # and new price.', true);
+    return;
+  }
+  btn.disabled = true; btn.innerHTML = '<span class="spin"></span>Updating…';
+  callApi('updatePrice', payload)
+    .then(function(){
+      btn.disabled = false; btn.textContent = 'Update Price';
+      showMsg('price-msg', 'Price updated.', false);
+      document.getElementById('price-itemnum').value = '';
+      document.getElementById('price-new').value = '';
+      document.getElementById('price-card').classList.remove('show');
+      document.getElementById('price-itemnum').focus();
+    })
+    .catch(function(err){
+      btn.disabled = false; btn.textContent = 'Update Price';
+      showMsg('price-msg', err.message || String(err), true);
+    });
+}
+</script>
+</body>
+</html>
