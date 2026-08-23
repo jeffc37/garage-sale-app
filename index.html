@@ -112,7 +112,7 @@
 </header>
 
 <!-- ADD ITEM -->
-<section class="screen active" id="screen-add">
+<section class="screen" id="screen-add">
   <div class="msg" id="add-msg"></div>
   <div class="field">
     <label for="add-seller">Seller</label>
@@ -138,7 +138,7 @@
 </section>
 
 <!-- CHECKOUT -->
-<section class="screen" id="screen-checkout">
+<section class="screen active" id="screen-checkout">
   <div class="msg" id="co-msg"></div>
   <div class="field">
     <label for="co-itemnum">Item #</label>
@@ -187,6 +187,18 @@
     <label for="co-ref">Payment Ref (optional)</label>
     <input type="text" id="co-ref" placeholder="Last 4 of Venmo, etc.">
   </div>
+
+  <div class="field" id="tendered-section" style="display:none;">
+    <label for="co-tendered">Amount Tendered</label>
+    <input type="number" id="co-tendered" inputmode="decimal" placeholder="Cash handed to you"
+      oninput="updateChange()">
+    <div id="change-row" style="display:none;justify-content:space-between;align-items:baseline;
+      background:var(--tag);border-radius:10px;padding:10px 14px;margin-top:10px;">
+      <span style="font-size:13px;font-weight:700;color:#5C5238;">CHANGE DUE</span>
+      <span id="change-amt" style="font-size:20px;font-weight:800;color:var(--kraft-dark);">$0.00</span>
+    </div>
+  </div>
+
   <button class="primary-btn" id="co-submit" onclick="submitCheckout()">Record Sale</button>
 </section>
 
@@ -213,9 +225,9 @@
 </section>
 
 <nav>
-  <button class="active" id="nav-add" onclick="showScreen('add')">
+  <button id="nav-add" onclick="showScreen('add')">
     <span class="dot"></span>Add Item</button>
-  <button id="nav-checkout" onclick="showScreen('checkout')">
+  <button class="active" id="nav-checkout" onclick="showScreen('checkout')">
     <span class="dot"></span>Checkout</button>
   <button id="nav-price" onclick="showScreen('price')">
     <span class="dot"></span>Update Price</button>
@@ -10481,6 +10493,9 @@ callApi('getSellers').then(function(sellers){
   showMsg('add-msg', 'Could not load sellers: ' + err.message, true);
 });
 
+// Checkout is the default screen — focus its item field on load
+document.getElementById('co-itemnum').focus();
+
 // ---- ADD ITEM ----
 function submitAdd(){
   const btn = document.getElementById('add-submit');
@@ -10620,12 +10635,41 @@ function renderCart(){
   }).join('');
 
   document.getElementById('cart-total').textContent = '$' + total.toFixed(2);
+  updateChange();
 }
 
 function selectPay(el){
   document.querySelectorAll('.pay-btn').forEach(b=>b.classList.remove('selected'));
   el.classList.add('selected');
   selectedPay = el.dataset.val;
+
+  const tenderedSection = document.getElementById('tendered-section');
+  if(selectedPay === 'Cash'){
+    tenderedSection.style.display = 'block';
+    updateChange();
+  } else {
+    tenderedSection.style.display = 'none';
+    document.getElementById('change-row').style.display = 'none';
+  }
+}
+
+function cartTotal(){
+  return cart.reduce(function(sum, item){ return sum + item.lineTotal; }, 0);
+}
+
+function updateChange(){
+  const tendered = Number(document.getElementById('co-tendered').value);
+  const changeRow = document.getElementById('change-row');
+  const changeAmt = document.getElementById('change-amt');
+  if(!document.getElementById('co-tendered').value || isNaN(tendered)){
+    changeRow.style.display = 'none';
+    return;
+  }
+  const total = cartTotal();
+  const change = tendered - total;
+  changeAmt.textContent = (change < 0 ? '-$' + Math.abs(change).toFixed(2) : '$' + change.toFixed(2));
+  changeAmt.style.color = change < 0 ? 'var(--err)' : 'var(--kraft-dark)';
+  changeRow.style.display = 'flex';
 }
 
 function submitCheckout(){
@@ -10649,6 +10693,9 @@ function submitCheckout(){
       cart = [];
       renderCart();
       document.getElementById('co-ref').value = '';
+      document.getElementById('co-tendered').value = '';
+      document.getElementById('tendered-section').style.display = 'none';
+      document.getElementById('change-row').style.display = 'none';
       document.querySelectorAll('.pay-btn').forEach(b=>b.classList.remove('selected'));
       selectedPay = null;
       document.getElementById('co-itemnum').focus();
