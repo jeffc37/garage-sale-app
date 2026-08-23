@@ -10536,6 +10536,13 @@ function doLookup(){
   if(!itemNum){ lastLookedUpItem = null; return; }
   callApi('lookupItem', { itemNumber: itemNum })
     .then(function(item){
+      if(Number(item.remaining) <= 0){
+        lastLookedUpItem = null;
+        document.getElementById('co-card').classList.remove('show');
+        showMsg('co-msg', '⚠️ Item #' + item.itemNumber + ' — ' + item.description + ' — is SOLD OUT (0 remaining). Cannot add to sale.', true);
+        document.getElementById('co-itemnum').value = '';
+        return;
+      }
       lastLookedUpItem = item;
       document.getElementById('co-card').classList.add('show');
       document.getElementById('co-desc').textContent = item.description;
@@ -10557,6 +10564,10 @@ function addToCart(){
     return;
   }
   const qty = Number(document.getElementById('co-qty').value) || 1;
+  if(qty > Number(lastLookedUpItem.remaining)){
+    showMsg('co-msg', '⚠️ Only ' + lastLookedUpItem.remaining + ' remaining for item #' + itemNumber + '. Lower the quantity.', true);
+    return;
+  }
   const salePriceRaw = document.getElementById('co-price').value;
   const salePriceEntered = salePriceRaw !== '';
   const lineTotal = salePriceEntered ? Number(salePriceRaw) : Number(lastLookedUpItem.price) * qty;
@@ -10590,6 +10601,11 @@ function scanAndAddToCart(itemNumber){
   document.getElementById('co-itemnum').value = itemNumber;
   callApi('lookupItem', { itemNumber: itemNumber })
     .then(function(item){
+      if(Number(item.remaining) <= 0){
+        document.getElementById('co-itemnum').value = '';
+        showMsg('co-msg', '⚠️ Item #' + item.itemNumber + ' — ' + item.description + ' — is SOLD OUT (0 remaining). Cannot add to sale.', true);
+        return;
+      }
       lastLookedUpItem = item;
       document.getElementById('co-qty').value = 1;
       document.getElementById('co-price').value = '';
