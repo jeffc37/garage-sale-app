@@ -10512,21 +10512,31 @@ document.getElementById('co-itemnum').focus();
 
 // ---- load Venmo usernames by seller ----
 let venmoMap = {};
+let venmoLoadError = null;
 callApi('getSellerVenmoMap').then(function(map){
   venmoMap = map || {};
-}).catch(function(){
-  venmoMap = {}; // fail quietly — Venmo section just won't show QR codes
+}).catch(function(err){
+  venmoMap = {};
+  venmoLoadError = err.message || String(err);
 });
 
 function renderVenmoQR(){
   const container = document.getElementById('venmo-qr-list');
   const total = cartTotal();
-  const username = venmoMap['Jeff'];
 
+  if(venmoLoadError){
+    container.innerHTML = '<div class="venmo-card"><div class="vc-note">Could not load Venmo info: ' +
+      venmoLoadError + '</div></div>';
+    return;
+  }
+
+  let username = venmoMap['Jeff'];
   if(!username){
     container.innerHTML = '<div class="venmo-card"><div class="vc-note">No Venmo username on file for Jeff — add it to the Venmo column on the Seller Setup tab.</div></div>';
     return;
   }
+  username = username.replace(/^@/, '').trim(); // strip a leading @ if someone typed one
+
   const venmoUrl = 'https://venmo.com/u/' + encodeURIComponent(username);
   const qrImgUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=' + encodeURIComponent(venmoUrl);
   container.innerHTML = '<div class="venmo-card">' +
