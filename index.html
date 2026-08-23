@@ -10441,10 +10441,12 @@ function scanLoop(){
       if(code && code.data){
         const digits = code.data.replace(/[^0-9]/g, '');
         if(digits){
-          document.getElementById(scanTargetField).value = digits;
           closeScanner();
-          if(scanTargetField === 'co-itemnum') doLookup();
-          if(scanTargetField === 'price-itemnum') doPriceLookup();
+          if(scanTargetField === 'co-itemnum') scanAndAddToCart(digits);
+          if(scanTargetField === 'price-itemnum'){
+            document.getElementById('price-itemnum').value = digits;
+            doPriceLookup();
+          }
           return;
         }
       }
@@ -10561,6 +10563,28 @@ function addToCart(){
   document.getElementById('co-card').classList.remove('show');
   lastLookedUpItem = null;
   document.getElementById('co-itemnum').focus();
+}
+
+/**
+ * Used by the camera scanner: looks up the scanned item and adds it
+ * straight to the cart at qty 1 / list price, no extra tap needed.
+ * Manual typing still goes through the qty/price fields + Add to Sale,
+ * so you can adjust before it's added.
+ */
+function scanAndAddToCart(itemNumber){
+  document.getElementById('co-itemnum').value = itemNumber;
+  callApi('lookupItem', { itemNumber: itemNumber })
+    .then(function(item){
+      lastLookedUpItem = item;
+      document.getElementById('co-qty').value = 1;
+      document.getElementById('co-price').value = '';
+      addToCart();
+      showMsg('co-msg', 'Added #' + item.itemNumber + ' — ' + item.description, false);
+    })
+    .catch(function(err){
+      document.getElementById('co-itemnum').value = '';
+      showMsg('co-msg', err.message || String(err), true);
+    });
 }
 
 function removeFromCart(index){
