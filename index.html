@@ -92,6 +92,15 @@
     background:none;color:#F6EFDC;font-size:15px;font-weight:700;}
   .scan-reticle{position:absolute;inset:14%;border:3px solid rgba(246,239,220,.85);
     border-radius:16px;pointer-events:none;}
+
+  .cart-item{display:flex;align-items:center;gap:10px;padding:10px 0;
+    border-bottom:1px solid var(--line);}
+  .cart-item .ci-info{flex:1;min-width:0;}
+  .cart-item .ci-title{font-size:14px;font-weight:700;}
+  .cart-item .ci-sub{font-size:12px;color:#7A6F52;}
+  .cart-item .ci-price{font-size:15px;font-weight:700;color:var(--kraft-dark);white-space:nowrap;}
+  .cart-item .ci-remove{background:none;border:none;color:var(--err);font-size:20px;
+    line-height:1;padding:4px 6px;}
 </style>
 </head>
 <body>
@@ -144,14 +153,29 @@
     <div class="item-sub" id="co-sub"></div>
   </div>
   <div class="field">
-    <label for="co-qty">Quantity Sold</label>
+    <label for="co-qty">Quantity</label>
     <input type="number" id="co-qty" inputmode="numeric" value="1">
   </div>
   <div class="field">
     <label for="co-price">Sale Price (leave blank for list price)</label>
     <input type="number" id="co-price" inputmode="decimal" placeholder="Negotiated total, if any">
   </div>
-  <div class="field">
+  <button class="primary-btn" id="co-add-btn" onclick="addToCart()" style="background:var(--ok);">
+    + Add to Sale</button>
+
+  <div id="cart-section" style="margin-top:22px;">
+    <div id="cart-empty" style="font-size:13px;color:#9A8F70;text-align:center;padding:10px 0;">
+      No items added yet — scan or enter an item # above, then tap "Add to Sale."
+    </div>
+    <div id="cart-list"></div>
+    <div id="cart-total-row" style="display:none;justify-content:space-between;align-items:baseline;
+      border-top:2px solid var(--kraft);margin-top:10px;padding-top:10px;">
+      <span style="font-size:14px;font-weight:700;color:#5C5238;">TOTAL</span>
+      <span id="cart-total" style="font-size:24px;font-weight:800;color:var(--kraft-dark);">$0.00</span>
+    </div>
+  </div>
+
+  <div class="field" style="margin-top:18px;">
     <label>Payment</label>
     <div class="pay-row">
       <div class="pay-btn" data-val="Cash" onclick="selectPay(this)">Cash</div>
@@ -10486,12 +10510,16 @@ function submitAdd(){
     });
 }
 
-// ---- CHECKOUT ----
+// ---- CHECKOUT CART ----
+let cart = [];
+let lastLookedUpItem = null;
+
 function doLookup(){
   const itemNum = document.getElementById('co-itemnum').value;
-  if(!itemNum) return;
+  if(!itemNum){ lastLookedUpItem = null; return; }
   callApi('lookupItem', { itemNumber: itemNum })
     .then(function(item){
+      lastLookedUpItem = item;
       document.getElementById('co-card').classList.add('show');
       document.getElementById('co-desc').textContent = item.description;
       document.getElementById('co-sub').textContent =
@@ -10499,9 +10527,75 @@ function doLookup(){
       document.getElementById('co-qty').focus();
     })
     .catch(function(err){
+      lastLookedUpItem = null;
       document.getElementById('co-card').classList.remove('show');
       showMsg('co-msg', err.message || String(err), true);
     });
+}
+
+function addToCart(){
+  const itemNumber = document.getElementById('co-itemnum').value;
+  if(!itemNumber || !lastLookedUpItem || String(lastLookedUpItem.itemNumber) !== String(itemNumber)){
+    showMsg('co-msg', 'Enter or scan a valid item # first.', true);
+    return;
+  }
+  const qty = Number(document.getElementById('co-qty').value) || 1;
+  const salePriceRaw = document.getElementById('co-price').value;
+  const salePriceEntered = salePriceRaw !== '';
+  const lineTotal = salePriceEntered ? Number(salePriceRaw) : Number(lastLookedUpItem.price) * qty;
+
+  cart.push({
+    itemNumber: itemNumber,
+    description: lastLookedUpItem.description,
+    seller: lastLookedUpItem.seller,
+    quantity: qty,
+    salePrice: salePriceEntered ? Number(salePriceRaw) : '',
+    lineTotal: lineTotal
+  });
+  renderCart();
+
+  // reset entry fields, ready for the next scan
+  document.getElementById('co-itemnum').value = '';
+  document.getElementById('co-qty').value = 1;
+  document.getElementById('co-price').value = '';
+  document.getElementById('co-card').classList.remove('show');
+  lastLookedUpItem = null;
+  document.getElementById('co-itemnum').focus();
+}
+
+function removeFromCart(index){
+  cart.splice(index, 1);
+  renderCart();
+}
+
+function renderCart(){
+  const listEl = document.getElementById('cart-list');
+  const emptyEl = document.getElementById('cart-empty');
+  const totalRow = document.getElementById('cart-total-row');
+
+  if(cart.length === 0){
+    listEl.innerHTML = '';
+    emptyEl.style.display = 'block';
+    totalRow.style.display = 'none';
+    return;
+  }
+  emptyEl.style.display = 'none';
+  totalRow.style.display = 'flex';
+
+  let total = 0;
+  listEl.innerHTML = cart.map(function(item, i){
+    total += item.lineTotal;
+    return '<div class="cart-item">' +
+      '<div class="ci-info">' +
+        '<div class="ci-title">#' + item.itemNumber + ' — ' + item.description + '</div>' +
+        '<div class="ci-sub">' + item.seller + ' • Qty ' + item.quantity + '</div>' +
+      '</div>' +
+      '<div class="ci-price">$' + item.lineTotal.toFixed(2) + '</div>' +
+      '<button type="button" class="ci-remove" onclick="removeFromCart(' + i + ')">×</button>' +
+    '</div>';
+  }).join('');
+
+  document.getElementById('cart-total').textContent = '$' + total.toFixed(2);
 }
 
 function selectPay(el){
@@ -10512,27 +10606,27 @@ function selectPay(el){
 
 function submitCheckout(){
   const btn = document.getElementById('co-submit');
+  if(cart.length === 0){ showMsg('co-msg', 'Add at least one item to the sale first.', true); return; }
   if(!selectedPay){ showMsg('co-msg', 'Select a payment method.', true); return; }
+
   const payload = {
-    itemNumber: document.getElementById('co-itemnum').value,
-    quantity: document.getElementById('co-qty').value || 1,
-    salePrice: document.getElementById('co-price').value,
+    items: cart.map(function(c){
+      return { itemNumber: c.itemNumber, quantity: c.quantity, salePrice: c.salePrice };
+    }),
     payment: selectedPay,
     paymentRef: document.getElementById('co-ref').value.trim()
   };
-  if(!payload.itemNumber){ showMsg('co-msg', 'Enter an item #.', true); return; }
+
   btn.disabled = true; btn.innerHTML = '<span class="spin"></span>Recording…';
-  callApi('checkoutItem', payload)
+  callApi('checkoutMultiple', payload)
     .then(function(res){
       btn.disabled = false; btn.textContent = 'Record Sale';
-      showMsg('co-msg', 'Sold: ' + res.description + ' — $' + Number(res.total).toFixed(2), false);
-      document.getElementById('co-itemnum').value = '';
-      document.getElementById('co-qty').value = 1;
-      document.getElementById('co-price').value = '';
+      showMsg('co-msg', 'Sale recorded: ' + res.count + ' item(s) — $' + Number(res.total).toFixed(2), false);
+      cart = [];
+      renderCart();
       document.getElementById('co-ref').value = '';
       document.querySelectorAll('.pay-btn').forEach(b=>b.classList.remove('selected'));
       selectedPay = null;
-      document.getElementById('co-card').classList.remove('show');
       document.getElementById('co-itemnum').focus();
     })
     .catch(function(err){
@@ -10588,4 +10682,3 @@ function submitPrice(){
 </script>
 </body>
 </html>
-
