@@ -260,13 +260,28 @@ function openScanner(targetFieldId){
   overlay.classList.add('show');
   hint.textContent = 'Point the camera at the QR label on the item';
 
-  navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
+  navigator.mediaDevices.getUserMedia({
+      video: {
+        facingMode: { ideal: 'environment' },
+        width: { ideal: 1920 },
+        height: { ideal: 1080 }
+      }
+    })
     .then(function(stream){
       scanStream = stream;
       const video = document.getElementById('scan-video');
       video.srcObject = stream;
       video.setAttribute('playsinline', true);
       video.play();
+
+      // Try to force continuous autofocus if the phone supports it —
+      // helps a lot when scanning something held close-up.
+      const track = stream.getVideoTracks()[0];
+      const caps = track.getCapabilities ? track.getCapabilities() : {};
+      if(caps.focusMode && caps.focusMode.includes('continuous')){
+        track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(function(){});
+      }
+
       requestAnimationFrame(scanLoop);
     })
     .catch(function(err){
@@ -285,7 +300,9 @@ function scanLoop(){
     const ctx = canvas.getContext('2d');
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
     const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    const code = jsQR(imageData.data, imageData.width, imageData.height);
+    const code = jsQR(imageData.data, imageData.width, imageData.height, {
+      inversionAttempts: 'attemptBoth'
+    });
     if(code && code.data){
       const digits = code.data.replace(/[^0-9]/g, '');
       if(digits){
